@@ -2,6 +2,7 @@ package extractor
 
 import (
 	"context"
+	"net/url"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -130,6 +131,7 @@ func (e *Extractor) extractFromDocument(doc *goquery.Document, baseURL string) (
 	// structure preserved so captions can be paired with their images. URLs at
 	// this point are already absolute (ConvertRelativeURLs ran above).
 	inlineImages := extractInlineImages(contentClone)
+	links := extractLinks(contentClone, baseURL)
 
 	// Get cleaned HTML and text
 	contentHTML := cleaner.GetCleanHTML(contentClone)
@@ -171,6 +173,7 @@ func (e *Extractor) extractFromDocument(doc *goquery.Document, baseURL string) (
 		PublishedAt:  publishedAt,
 		LeadImage:    leadImage,
 		InlineImages: inlineImages,
+		Links:        links,
 		URL:          baseURL,
 		WordCount:    wordCount,
 		Score:        topCandidate.GetScore(),
@@ -337,6 +340,46 @@ func extractInlineImages(sel *goquery.Selection) []*Image {
 	})
 
 	return out
+}
+
+// extractLinks collects the hyperlinks in the article body, in document
+// order, one entry per URL (the first anchor text wins). Only absolute http(s)
+// targets are kept — a relative href means ConvertRelativeURLs had no base to
+// resolve it against, and there is nothing a reader could open. Links that
+// point back at baseURL itself (ignoring the fragment) are dropped, as are
+// anchors without text: a link a reader cannot see is not one the article
+// offers.
+func extractLinks(sel *goquery.Selection, baseURL string) []*Link {
+	var out []*Link
+	seen := make(map[string]bool)
+	self := stripFragment(baseURL)
+
+	sel.Find("a[href]").Each(func(_ int, a *goquery.Selection) {
+		href := strings.TrimSpace(a.AttrOr("href", ""))
+		u, err := url.Parse(href)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return
+		}
+		target := u.String()
+		if self != "" && stripFragment(target) == self {
+			return
+		}
+		text := strings.Join(strings.Fields(a.Text()), " ")
+		if text == "" || seen[target] {
+			return
+		}
+		seen[target] = true
+		out = append(out, &Link{URL: target, Text: text})
+	})
+
+	return out
+}
+
+func stripFragment(raw string) string {
+	if i := strings.IndexByte(raw, '#'); i >= 0 {
+		raw = raw[:i]
+	}
+	return strings.TrimSuffix(raw, "/")
 }
 
 // imageSrc returns the best-effort source URL for an <img>, falling through

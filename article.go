@@ -36,6 +36,13 @@ type Article struct {
 	// that wants distinct lists can compare URLs).
 	InlineImages []*Image `json:"inlineImages,omitempty"`
 
+	// Links is the ordered list of hyperlinks in the article body: absolute
+	// http(s) targets with their anchor text, deduplicated by URL. TextContent
+	// keeps only the anchor text, so without this list a page that says "see
+	// the agency's announcement" loses the one thing a reader could follow.
+	// Links back to the page itself and to same-page fragments are omitted.
+	Links []*Link `json:"links,omitempty"`
+
 	// URL is the source URL
 	URL string `json:"url,omitempty"`
 
@@ -67,4 +74,13 @@ type Image struct {
 	// content of an accompanying <figcaption> or an italic line that
 	// immediately follows). Empty when no caption could be inferred.
 	Caption string `json:"caption,omitempty"`
+}
+
+// Link is a hyperlink found in the article body.
+type Link struct {
+	// URL is the absolute link target
+	URL string `json:"url"`
+
+	// Text is the anchor text with whitespace collapsed
+	Text string `json:"text"`
 }

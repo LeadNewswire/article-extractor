@@ -354,3 +354,40 @@ func TestExtract_Excerpt(t *testing.T) {
 		t.Errorf("Excerpt too long: %d characters", len(article.Excerpt))
 	}
 }
+
+func TestExtract_Links(t *testing.T) {
+	html := `
+<!DOCTYPE html>
+<html>
+<body>
+	<article>
+		<p>The agency published the <a href="/notices/2026-11-01">full   notice</a> this morning, along with enough explanatory text to satisfy the minimum content length requirement.</p>
+		<p>Applications open next week through the <a href="https://apply.example.gov/form">online portal</a>; see also the <a href="https://news.example.com/story#comments">comments</a> and the <a href="#top">top of page</a>.</p>
+		<p>Readers can email <a href="mailto:press@example.gov">the press office</a> or revisit the <a href="/notices/2026-11-01">notice</a> again, and a closing sentence pads the article body.</p>
+		<p><a href="javascript:void(0)">Share</a> <a href="https://apply.example.gov/form"><img src="https://example.com/x.png"></a></p>
+	</article>
+</body>
+</html>`
+
+	ext := New()
+	article, err := ext.ExtractWithURL(html, "https://news.example.com/story")
+	if err != nil {
+		t.Fatalf("Extract failed: %v", err)
+	}
+
+	want := []Link{
+		{URL: "https://news.example.com/notices/2026-11-01", Text: "full notice"},
+		{URL: "https://apply.example.gov/form", Text: "online portal"},
+	}
+	if len(article.Links) != len(want) {
+		for _, l := range article.Links {
+			t.Logf("got link %q %q", l.URL, l.Text)
+		}
+		t.Fatalf("Expected %d links, got %d", len(want), len(article.Links))
+	}
+	for i, w := range want {
+		if *article.Links[i] != w {
+			t.Errorf("link %d = %+v, want %+v", i, *article.Links[i], w)
+		}
+	}
+}

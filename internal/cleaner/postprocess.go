@@ -180,7 +180,7 @@ func ConvertRelativeURLs(sel *goquery.Selection, baseURL string) {
 	// Convert href in links
 	sel.Find("a[href]").Each(func(_ int, a *goquery.Selection) {
 		href, _ := a.Attr("href")
-		if href != "" && !isAbsoluteURL(href) {
+		if href != "" && !isAbsoluteURL(href) && !isNonPathHref(href) {
 			a.SetAttr("href", resolveURL(baseURL, href))
 		}
 	})
@@ -192,6 +192,18 @@ func ConvertRelativeURLs(sel *goquery.Selection, baseURL string) {
 			img.SetAttr("src", resolveURL(baseURL, src))
 		}
 	})
+}
+
+// isNonPathHref reports an href that is not a path to resolve: a same-page
+// fragment ("#top") or one with its own scheme ("mailto:", "tel:",
+// "javascript:"). Joining those onto the base URL produced addresses like
+// https://example.com/mailto:press@example.gov.
+func isNonPathHref(href string) bool {
+	if strings.HasPrefix(href, "#") {
+		return true
+	}
+	colon := strings.IndexByte(href, ':')
+	return colon > 0 && !strings.ContainsAny(href[:colon], "/?#")
 }
 
 // isAbsoluteURL checks if a URL is absolute.
