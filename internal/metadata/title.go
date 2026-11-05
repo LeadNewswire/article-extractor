@@ -137,9 +137,25 @@ func getFirstH1(doc *goquery.Document) string {
 	return title
 }
 
-// getTitleTag gets the title from the title tag.
+// getTitleTag gets the title from the document's <title> element.
+//
+// Inline SVG icons carry their own <title> ("Copy link", "(link is
+// external)"), so selecting every <title> and joining their text glues the
+// icon labels onto the page title. Only the document title counts: the one in
+// <head>, or failing that the first one outside an <svg>.
 func getTitleTag(doc *goquery.Document) string {
-	return strings.TrimSpace(doc.Find("title").Text())
+	if title := strings.TrimSpace(doc.Find("head > title").First().Text()); title != "" {
+		return title
+	}
+	var title string
+	doc.Find("title").EachWithBreak(func(_ int, sel *goquery.Selection) bool {
+		if sel.ParentsFiltered("svg").Length() > 0 {
+			return true
+		}
+		title = strings.TrimSpace(sel.Text())
+		return title == ""
+	})
+	return title
 }
 
 // cleanTitle cleans up a title string.

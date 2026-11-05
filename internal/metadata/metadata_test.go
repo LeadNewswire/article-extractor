@@ -44,6 +44,18 @@ func TestExtractTitle(t *testing.T) {
 			expected: "A Very Long Article Title About Something Interesting",
 		},
 		{
+			// Inline SVG icons have their own <title>; they must not be
+			// joined onto the document title.
+			name: "title tag ignores svg titles",
+			html: `<html><head><title>Moving Forward with Lettuce Safety | Scientific Discoveries</title></head><body><svg><title>Lock</title></svg><a href="https://x.example"><svg><title>(link is external)</title></svg></a><svg><title>Copy link</title></svg></body></html>`,
+			expected: "Moving Forward with Lettuce Safety | Scientific Discoveries",
+		},
+		{
+			name: "title tag outside head",
+			html: `<svg><title>Icon</title></svg><title>Body Title</title>`,
+			expected: "Body Title",
+		},
+		{
 			name: "schema.org headline",
 			html: `<html><head><script type="application/ld+json">{"@type":"Article","headline":"Schema Headline"}</script></head><body></body></html>`,
 			expected: "Schema Headline",
