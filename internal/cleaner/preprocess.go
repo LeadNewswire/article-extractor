@@ -216,6 +216,10 @@ func StripUnlikelyCandidates(doc *goquery.Document) {
 		})
 	}
 
+	// Measured once, before the loop below removes anything: each element is
+	// compared against the page as a whole, not against what survived so far.
+	bodyLen := dom.GetTextLength(doc.Find("body"))
+
 	// Remove elements with negative class/id patterns
 	doc.Find("*").Each(func(_ int, sel *goquery.Selection) {
 		// Don't remove body, html, or article-like elements
@@ -236,6 +240,14 @@ func StripUnlikelyCandidates(doc *goquery.Document) {
 		// Remove if blacklisted and not containing much text
 		if keywords.IsBlacklisted(combined) {
 			textLen := dom.GetTextLength(sel)
+			// An element holding half the page's text is a page wrapper, not
+			// a banner, whatever its name says. foodingredientsfirst.com wraps
+			// everything in <div id="backgroundbanner">; its menus push link
+			// density past 0.5, and removing it removed the article with it.
+			if bodyLen > 0 && textLen*2 >= bodyLen {
+				return
+			}
+
 			linkDensity := dom.CalculateLinkDensity(sel)
 
 			// Remove if short text or high link density

@@ -320,3 +320,41 @@ func TestGetCleanText(t *testing.T) {
 		t.Error("GetCleanText should normalize whitespace")
 	}
 }
+
+// A wrapper named like a banner that holds most of the page is not a banner.
+// foodingredientsfirst.com wraps the whole page in <div id="backgroundbanner">,
+// and its menu links push the wrapper's link density past 0.5.
+func TestStripUnlikelyCandidatesKeepsPageWideBannerWrapper(t *testing.T) {
+	var menu strings.Builder
+	for i := 0; i < 40; i++ {
+		menu.WriteString(`<a href="/section">Ingredient category link</a> `)
+	}
+	html := `
+<html>
+<body>
+	<div id="backgroundbanner">
+		<div class="menu-links">` + menu.String() + `</div>
+		<div class="news-text">
+			<p>Article body paragraph one, long enough to be the content of the page.</p>
+			<p>Article body paragraph two, which also belongs to the story itself.</p>
+		</div>
+		<div class="ad-banner">Advertise with us</div>
+	</div>
+</body>
+</html>`
+
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	StripUnlikelyCandidates(doc)
+
+	text := doc.Text()
+	if !strings.Contains(text, "Article body paragraph one") {
+		t.Error("page-wide wrapper named backgroundbanner should be kept")
+	}
+	if strings.Contains(text, "Advertise with us") {
+		t.Error("a small banner inside the wrapper should still be removed")
+	}
+}
