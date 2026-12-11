@@ -132,6 +132,7 @@ func (e *Extractor) extractFromDocument(doc *goquery.Document, baseURL string) (
 	// this point are already absolute (ConvertRelativeURLs ran above).
 	inlineImages := extractInlineImages(contentClone)
 	links := extractLinks(contentClone, baseURL)
+	links = appendReferenceLinks(links, contentSel, baseURL)
 
 	// Get cleaned HTML and text
 	contentHTML := cleaner.GetCleanHTML(contentClone)

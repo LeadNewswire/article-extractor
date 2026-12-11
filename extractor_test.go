@@ -391,3 +391,101 @@ func TestExtract_Links(t *testing.T) {
 		}
 	}
 }
+
+// MJH sites (onclive, cancernetwork, ajmc…) render the body as two blocks with
+// the same class, each in its own wrapper, with a widget between them. The
+// scorer picks the larger second block; the lead paragraph and its paper link
+// sit in the first and used to be dropped. The body must stay over 1500
+// characters, or ancestor expansion's paragraph-only fallback hides the bug.
+func TestExtract_SplitBodyBlocks(t *testing.T) {
+	para := func(s string) string {
+		return `<p>` + s + ` The investigators reported the results in detail, describing the cohort, the follow-up period, and the statistical methods used, and they noted several limitations of the design.</p>`
+	}
+	html := `<!DOCTYPE html><html><head><title>Split</title></head><body>
+<main><div class="grid">
+  <div class="cell"><h1>Skipped Dental Visits Linked to Lower Screening</h1></div>
+  <div class="cell ad"><div>Advertisement</div></div>
+  <div class="cell"><div id="block-content" class="w-full blockContent">
+    <p>Adults who had not seen a dentist were more likely to be behind on screening, according to an analysis published in <a href="https://link.springer.com/article/10.1007/s10552-026-02292-4">Cancer Causes &amp; Control</a>.</p>
+    ` + para("Researchers noted that healthy behaviors do not occur in isolation.") + `
+  </div></div>
+  <div class="cell"><div class="widget">Interact with this article Ask Scout! Ask questions, get summaries.</div></div>
+  <div class="cell"><div id="block-content" class="w-full blockContent">
+    ` + para("The primary outcome was screening adherence.") + para("Among respondents, a third were not up to date.") +
+		para("The association was strongest among higher-income adults.") + para("The authors called for dental and medical coordination.") +
+		para("Survey weights accounted for selection and nonresponse bias.") + para("Sensitivity analyses produced consistent estimates.") +
+		para("Income and education modified the association.") + para("Future work will examine causal pathways.") + `
+  </div></div>
+  <div class="cell"><div class="related"><h3>Related to this article</h3><a href="/view/a">Other story one</a><a href="/view/b">Other story two</a></div></div>
+</div></main></body></html>`
+
+	article, err := New().ExtractWithURL(html, "https://www.ajmc.com/view/x")
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	text := article.TextContent
+	if !strings.HasPrefix(strings.TrimSpace(text), "Adults who had not seen a dentist") {
+		t.Errorf("lead block missing; text starts %q", text[:min(80, len(text))])
+	}
+	if !strings.Contains(text, "The authors called for dental") {
+		t.Error("second block missing")
+	}
+	for _, noise := range []string{"Advertisement", "Ask Scout", "Related to this article", "Other story"} {
+		if strings.Contains(text, noise) {
+			t.Errorf("text contains %q", noise)
+		}
+	}
+	found := false
+	for _, l := range article.Links {
+		if strings.Contains(l.URL, "10.1007/s10552-026-02292-4") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("paper link missing from Links: %+v", article.Links)
+	}
+}
+
+// BBC wraps every paragraph and every subhead in its own container; the
+// subheads use a different class. Merged output keeps both, in order, with
+// paragraph breaks, and leaves the related-stories rail out. The body stays
+// over 1500 characters so ancestor expansion cannot paper over a lost block.
+func TestExtract_SplitBodyKeepsSubheads(t *testing.T) {
+	block := func(s string) string {
+		return `<div class="container"><div class="grid"><div class="item body"><p>` + s + ` Officials described the decision in detail and said further guidance would follow later this year after a review of the evidence, adding that patients and their families would be consulted throughout the process.</p></div></div></div>`
+	}
+	html := `<!DOCTYPE html><html><head><title>BBC</title></head><body><main><article>
+<div class="container"><div class="grid"><div class="item head"><h1>Mothers call for cancer drug to be fast-tracked</h1></div></div></div>
+` + block("Two mothers living with pancreatic cancer are calling for a new drug to be fast-tracked.") + `
+<div class="container"><div class="grid"><div class="item body"><p>Experts have called it <a href="https://www.bbc.co.uk/news/articles/abc">the biggest breakthrough in decades</a>.</p></div></div></div>
+` + block("Morwenna was diagnosed in November 2025.") + `
+<div class="container"><div class="grid"><div class="item sub"><h2>What is daraxonrasib?</h2></div></div></div>
+` + block("Daraxonrasib is a pill that blocks a protein that drives most pancreatic tumours.") +
+		block("In a trial, patients taking it lived longer than those on chemotherapy.") +
+		block("The regulator said it would publish guidance closer to the licence.") +
+		block("The health department has been contacted for comment.") + `
+<div class="container"><div class="grid"><div class="item links"><h3>Related</h3><a href="/a">Killers lose appeals</a><a href="/b">Teens worry about ban</a></div></div></div>
+</article></main></body></html>`
+
+	article, err := New().ExtractWithURL(html, "https://www.bbc.com/news/articles/x")
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	text := article.TextContent
+	for _, want := range []string{"Two mothers living", "Experts have called it", "What is daraxonrasib?", "contacted for comment"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Index(text, "What is daraxonrasib?") > strings.Index(text, "Daraxonrasib is a pill") {
+		t.Error("subhead out of order")
+	}
+	if !strings.Contains(text, "fast-tracked.") || strings.Contains(text, "year.Experts") {
+		t.Errorf("paragraphs run together: %q", text[:min(400, len(text))])
+	}
+	for _, noise := range []string{"Killers lose appeals", "Related"} {
+		if strings.Contains(text, noise) {
+			t.Errorf("text contains %q", noise)
+		}
+	}
+}
